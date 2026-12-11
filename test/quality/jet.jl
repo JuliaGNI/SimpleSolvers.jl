@@ -3,8 +3,9 @@
 # The entry points are the functions that a test file asserts allocation free with `@allocated`:
 # `factorize!` and `ldiv!` of `LapackLU`, `RecursiveLU`, `PivotedQR` and `SVDSolver`, `ldiv!` of
 # `UmfpackLU` (`test/linear/linear_solvers.jl`), `report_linesearch_status` and
-# `solve_with_status` (`test/linesearch/linesearch.jl`), and `solve!` with a state
-# (`test/linesearch/linesearch.jl`, `test/nonlinear/nonlinear_solver.jl`). The bound on
+# `solve_with_status` (`test/linesearch/linesearch.jl`), `solve!` with a state
+# (`test/linesearch/linesearch.jl`, `test/nonlinear/nonlinear_solver.jl`), and the functor of
+# `JacobianAutodiff` (`test/base/jacobian.jl`). The bound on
 # `solve_with_status` of `StrongWolfe` is 64 bytes, not zero. Each line runs
 # `JET.report_opt` at the concrete argument types of one test call, and asserts that JET reports
 # no runtime dispatch in a frame of SimpleSolvers, or of the extension that the call reaches.
@@ -148,6 +149,16 @@ if JET_WORKS
         state32 = SolverState(s32)
         @test isempty(JET.get_reports(JET.report_opt(solve!,
             (typeof(x32), typeof(s32), typeof(state32)); target_modules = (SimpleSolvers,))))
+    end
+
+    @testset "JacobianAutodiff evaluation" begin
+        # `@allocated`: vector mode and chunk mode, `test/base/jacobian.jl`
+        for n in (4, 16)
+            x = ones(n)
+            jac = JacobianAutodiff(F, x)
+            @test isempty(JET.get_reports(JET.report_opt(jac,
+                (Matrix{Float64}, typeof(x), typeof((a = 0.7,))); target_modules = (SimpleSolvers,))))
+        end
     end
 else
     @test_skip "JET does not work on this Julia version"  # aviatesk/JET.jl#681

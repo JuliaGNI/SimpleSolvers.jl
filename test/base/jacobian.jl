@@ -222,3 +222,55 @@ end
     @test redirect_stdout(() -> check_jacobian(J; digits = 2), devnull) === nothing
     @test redirect_stdout(() -> print_jacobian(J), devnull) === nothing
 end
+
+# In chunk mode, for more inputs than ForwardDiff's chunk size of 12, `ForwardDiff.jacobian!`
+# reshapes the Jacobian to its own size, and `reshape` of a `Matrix` allocates a new array object.
+# The functor passes a dense Jacobian as a `FixedShapeMatrix`, whose `reshape` returns itself.
+@testset "JacobianAutodiff evaluates without allocating" begin
+    # Each component couples two inputs and carries a parameter factor other than 1.
+    # The helpers name their length `m`: assigning the `n` of the testset would box it.
+    function Fcoupled!(y, x, params)
+        m = length(x)
+        for i in eachindex(y)
+            y[i] = params.a * x[i]^2 + sin(x[mod1(i + 1, m)])
+        end
+        y
+    end
+    function Jcoupled(x, params)
+        m = length(x)
+        J = zeros(m, m)
+        for i in 1:m
+            J[i, i] += 2 * params.a * x[i]
+            J[i, mod1(i + 1, m)] += cos(x[mod1(i + 1, m)])
+        end
+        J
+    end
+    evaluation_allocations(jac, J, x, params) = @allocated jac(J, x, params)
+
+    params = (a = 0.7,)
+    # n = 4 is vector mode; 16 and 30 are chunk mode, 30 with a shorter last chunk.
+    for n in (4, 16, 30)
+        x = rand(n)
+        jac = JacobianAutodiff(Fcoupled!, x)
+        J = fill(NaN, n, n)
+        @test jac(J, x, params) === J
+        @test isapprox(J, Jcoupled(x, params); rtol = 8eps())
+        @test evaluation_allocations(jac, J, x, params) == 0
+    end
+
+    # A Jacobian that is not a `Matrix` is passed to ForwardDiff as it is.
+    n = 16
+    x = rand(n)
+    jac = JacobianAutodiff(Fcoupled!, x)
+    Jbuffer = fill(NaN, n + 1, n)
+    Jview = view(Jbuffer, 1:n, :)
+    @test jac(Jview, x, params) === Jview
+    @test isapprox(Jview, Jcoupled(x, params); rtol = 8eps())
+    @test all(isnan, Jbuffer[n + 1, :])
+
+    # The wrapper keeps its shape: a reshape to another size is refused.
+    A = SimpleSolvers.FixedShapeMatrix(zeros(2, 3))
+    @test reshape(A, (2, 3)) === A
+    refusal = r"^DimensionMismatch: a FixedShapeMatrix of size \(2, 3\) cannot be reshaped"
+    @test_throws refusal reshape(A, (3, 2))
+end

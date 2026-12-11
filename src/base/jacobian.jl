@@ -137,6 +137,8 @@ The functor does:
 ```julia
 jac(J, x, params) = ForwardDiff.jacobian!(J, (y, x) -> jac.F(y, x, params), jac.ty, x, jac.Jconfig)
 ```
+
+It returns `J`. A dense `J` is passed to ForwardDiff as a [`FixedShapeMatrix`](@ref), so that an evaluation allocates nothing.
 """
 struct JacobianAutodiff{
     T, FT <: Callable, JT <: ForwardDiff.JacobianConfig, YT <: AbstractVector{T}} <:
@@ -166,9 +168,42 @@ function JacobianAutodiff(F::Callable, x::AbstractVector{T}) where {T}
     JacobianAutodiff{T}(F, length(x))
 end
 
+"""
+    FixedShapeMatrix(J::Matrix)
+
+Wrap the dense Jacobian `J` for `ForwardDiff.jacobian!`, which writes through the wrapper into
+`J`.
+
+In chunk mode, for more inputs than the chunk size, `ForwardDiff.jacobian!` reshapes the
+Jacobian to its own size, and `reshape` of an `Array` allocates a new array object on every
+call. The `reshape` of this wrapper to its own size returns the wrapper itself, so an
+evaluation of [`JacobianAutodiff`](@ref) allocates nothing.
+"""
+struct FixedShapeMatrix{T} <: AbstractMatrix{T}
+    parent::Matrix{T}
+end
+
+Base.size(A::FixedShapeMatrix) = size(A.parent)
+Base.IndexStyle(::Type{<:FixedShapeMatrix}) = IndexLinear()
+Base.@propagate_inbounds Base.getindex(A::FixedShapeMatrix, i::Int) = A.parent[i]
+Base.@propagate_inbounds function Base.setindex!(A::FixedShapeMatrix, v, i::Int)
+    A.parent[i] = v
+    A
+end
+
+function Base.reshape(A::FixedShapeMatrix, dims::Tuple{Int, Int})
+    dims == size(A) ||
+        throw(DimensionMismatch("a FixedShapeMatrix of size $(size(A)) cannot be reshaped to $(dims)"))
+    A
+end
+
+fixedshape(J::Matrix) = FixedShapeMatrix(J)
+fixedshape(J::AbstractMatrix) = J
+
 function (jac::JacobianAutodiff{T})(J::AbstractMatrix{T}, x::AbstractVector{T}, params) where {T}
     F_closure(y, x) = jac.F(y, x, params)
-    ForwardDiff.jacobian!(J, F_closure, jac.ty, x, jac.Jconfig)
+    ForwardDiff.jacobian!(fixedshape(J), F_closure, jac.ty, x, jac.Jconfig)
+    J
 end
 
 function Base.:(==)(j1::JacobianAutodiff{T1}, j2::JacobianAutodiff{T2}) where {T1, T2}
