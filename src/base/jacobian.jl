@@ -135,10 +135,14 @@ JacobianAutodiff{T}(F, nx::Integer)
 The functor does:
 
 ```julia
-jac(J, x, params) = ForwardDiff.jacobian!(J, (y, x) -> jac.F(y, x, params), jac.ty, x, jac.Jconfig)
+function (jac::JacobianAutodiff)(J, x, params)
+    ForwardDiff.jacobian!(fixedshape(J), (y, x) -> jac.F(y, x, params), jac.ty, x, jac.Jconfig)
+    J
+end
 ```
 
-It returns `J`. A dense `J` is passed to ForwardDiff as a [`FixedShapeMatrix`](@ref), so that an evaluation allocates nothing.
+`fixedshape` wraps a dense `J` in a [`FixedShapeMatrix`](@ref), so that an evaluation allocates
+nothing, and returns any other `J` as it is.
 """
 struct JacobianAutodiff{
     T, FT <: Callable, JT <: ForwardDiff.JacobianConfig, YT <: AbstractVector{T}} <:

@@ -223,7 +223,7 @@ end
     @test redirect_stdout(() -> print_jacobian(J), devnull) === nothing
 end
 
-# In chunk mode, for more inputs than ForwardDiff's chunk size of 12, `ForwardDiff.jacobian!`
+# In chunk mode, for more inputs than ForwardDiff's chunk threshold of 12, `ForwardDiff.jacobian!`
 # reshapes the Jacobian to its own size, and `reshape` of a `Matrix` allocates a new array object.
 # The functor passes a dense Jacobian as a `FixedShapeMatrix`, whose `reshape` returns itself.
 @testset "JacobianAutodiff evaluates without allocating" begin
@@ -248,8 +248,9 @@ end
     evaluation_allocations(jac, J, x, params) = @allocated jac(J, x, params)
 
     params = (a = 0.7,)
-    # n = 4 is vector mode; 16 and 30 are chunk mode, 30 with a shorter last chunk.
-    for n in (4, 16, 30)
+    # n = 4 is vector mode; 16 and 25 are chunk mode: 16 in two chunks of 8, 25 in chunks of 9
+    # with one middle chunk and a shorter last chunk of 7.
+    for n in (4, 16, 25)
         x = rand(n)
         jac = JacobianAutodiff(Fcoupled!, x)
         J = fill(NaN, n, n)

@@ -14,14 +14,14 @@ All notable changes to SimpleSolvers.jl are documented here.
 ### Fixed
 
 - **The `JacobianAutodiff` functor `jac(J, x, params)` is allocation-free.** With more inputs than
-  the ForwardDiff chunk size (12), `ForwardDiff.jacobian!` runs in chunk mode and calls
+  the ForwardDiff chunk threshold (12), `ForwardDiff.jacobian!` runs in chunk mode and calls
   `reshape(result, m, n)`, which allocates a 48-byte array object on every call (measured on
-  Julia 1.13), that is once per Jacobian evaluation. A dense `Matrix` Jacobian is now passed wrapped in the
-  internal `SimpleSolvers.FixedShapeMatrix`, whose `reshape` to its own size returns itself; a
-  view or a sparse matrix is passed as it is. For `n = 16`, 24 and 48 the evaluation allocates
-  0 bytes instead of 48, at unchanged time. An integration whose nonlinear system has more than 12
-  unknowns no longer allocates per Jacobian evaluation. The functor returns `J`, as before for a
-  dense matrix.
+  Julia 1.13), that is once per Jacobian evaluation. A dense `Matrix` Jacobian is now passed
+  wrapped in the internal `SimpleSolvers.FixedShapeMatrix`, whose `reshape` to its own size
+  returns itself; a view or a sparse matrix is passed as it is. For `n = 16`, 24 and 48 the
+  evaluation allocates 0 bytes instead of 48, at unchanged time. An integration whose nonlinear
+  system has more than 12 unknowns no longer allocates per Jacobian evaluation. The functor
+  returns `J`, as before.
 
 ## [0.14.4] — 2026-11-14
 

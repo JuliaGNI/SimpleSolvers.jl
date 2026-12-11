@@ -152,8 +152,8 @@ if JET_WORKS
     end
 
     @testset "JacobianAutodiff evaluation" begin
-        # `@allocated`: vector mode and chunk mode, `test/base/jacobian.jl`
-        for n in (4, 16)
+        # `@allocated`: vector mode and the two chunk sizes of chunk mode, `test/base/jacobian.jl`
+        for n in (4, 16, 25)
             x = ones(n)
             jac = JacobianAutodiff(F, x)
             @test isempty(JET.get_reports(JET.report_opt(jac,
