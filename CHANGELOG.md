@@ -2,6 +2,17 @@
 
 All notable changes to SimpleSolvers.jl are documented here.
 
+## [Unreleased]
+
+### Changed
+
+- **Standardised `test/quality/explicit_imports.jl`.** Enabled `all_explicit_imports_are_public`
+  and `all_qualified_accesses_are_public` with explicit owner-annotated ignore lists, narrowed
+  `no_stale_explicit_imports` to ignore only `:SparseMatrixCSC` (relates to #210, still tracked as
+  `@test_broken`), and added dedicated `test_explicit_imports` checks for all three package
+  extensions (`SimpleSolversNeuralNetworkParametersExt`, `SimpleSolversRecursiveFactorizationExt`,
+  and `SimpleSolversSparspakExt`). No source file changes.
+
 ## [0.14.5] — 2026-12-11
 
 ### Changed
