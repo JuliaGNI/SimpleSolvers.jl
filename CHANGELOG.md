@@ -6,6 +6,15 @@ All notable changes to SimpleSolvers.jl are documented here.
 
 ### Changed
 
+- **Allocation tests take the minimum of warm readings through `min_allocated`.** Added
+  `test/helpers/allocations.jl` defining `min_allocated` (one warm-up call followed by the minimum
+  of 5 warm `@allocated` readings behind a function barrier, with unit tests and a positive control
+  in `test/base/jacobian.jl`), and migrated all 16 allocation assertions across
+  `test/base/jacobian.jl`, `test/linear/linear_solvers.jl`, `test/linesearch/linesearch.jl`, and
+  `test/nonlinear/nonlinear_solver.jl` to read through it. Stateful `solve!` checks in
+  `test/linesearch/linesearch.jl` and `test/nonlinear/nonlinear_solver.jl` reset the initial
+  iterate before each reading, and the aliased `UmfpackLU` `ldiv!` check resets the right-hand side
+  before each reading. No source file changes.
 - **Standardised `test/quality/explicit_imports.jl`.** Enabled `all_explicit_imports_are_public`
   and `all_qualified_accesses_are_public` with explicit owner-annotated ignore lists, narrowed
   `no_stale_explicit_imports` to ignore only `:SparseMatrixCSC` (relates to #210, still tracked as

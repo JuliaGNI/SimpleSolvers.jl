@@ -2,6 +2,8 @@ using Random
 using SimpleSolvers
 using Test
 
+include("../helpers/allocations.jl")
+
 Random.seed!(1234)
 
 @testset "Basic Jacobian functionality and consistency" begin
@@ -245,8 +247,6 @@ end
         end
         J
     end
-    evaluation_allocations(jac, J, x, params) = @allocated jac(J, x, params)
-
     params = (a = 0.7,)
     # n = 4 is vector mode; 16 and 25 are chunk mode: 16 in two chunks of 8, 25 in chunks of 9
     # with one middle chunk and a shorter last chunk of 7.
@@ -256,7 +256,7 @@ end
         J = fill(NaN, n, n)
         @test jac(J, x, params) === J
         @test isapprox(J, Jcoupled(x, params); rtol = 8eps())
-        @test evaluation_allocations(jac, J, x, params) == 0
+        @test min_allocated(jac, J, x, params) == 0
     end
 
     # A Jacobian that is not a `Matrix` is passed to ForwardDiff as it is.
@@ -274,4 +274,88 @@ end
     @test reshape(A, (2, 3)) === A
     refusal = r"^DimensionMismatch: a FixedShapeMatrix of size \(2, 3\) cannot be reshaped"
     @test_throws refusal reshape(A, (3, 2))
+end
+
+@testset "min_allocated" begin
+    # Positive control: an allocating call reports a strictly positive byte count.
+    @test min_allocated(collect, [1.0, 2.0, 3.0]) > 0
+
+    # Non-positive n is rejected before the warm-up call runs.
+    let calls = Ref(0)
+        count_calls() = (calls[] += 1; nothing)
+        @test_throws r"^ArgumentError: min_allocated requires n >= 1, got 0$" min_allocated(
+            0, count_calls)
+        @test_throws r"^ArgumentError: min_allocated requires n >= 1, got -1$" min_allocated(
+            -1, count_calls)
+        @test calls[] == 0
+    end
+
+    # Warm-up call is excluded from the measured minimum and receives keywords.
+    let calls = Ref(0), kw_sum = Ref(0)
+        function alloc_first(; k = 0)
+            calls[] += 1
+            kw_sum[] += k
+            calls[] == 1 ? Vector{Int}(undef, 64) : nothing
+        end
+        @test min_allocated(1, alloc_first; k = 3) == 0
+        @test calls[] == 2
+        @test kw_sum[] == 6
+    end
+
+    # Warm-up call is excluded from the minimum even when every measured call allocates.
+    let calls = Ref(0)
+        function alloc_after_warmup()
+            calls[] += 1
+            calls[] == 1 ? nothing : Vector{Int}(undef, 64)
+        end
+        @test min_allocated(3, alloc_after_warmup) > 0
+        @test calls[] == 4
+    end
+
+    # Explicit n: rejects a spike on the first measured call.
+    let calls = Ref(0)
+        function spike_first_measured()
+            calls[] += 1
+            calls[] == 2 ? Vector{Int}(undef, 64) : nothing
+        end
+        @test min_allocated(3, spike_first_measured) == 0
+        @test calls[] == 4
+    end
+
+    # Explicit n: rejects a spike on the last measured call.
+    let calls = Ref(0)
+        function spike_last()
+            calls[] += 1
+            calls[] == 4 ? Vector{Int}(undef, 64) : nothing
+        end
+        @test min_allocated(3, spike_last) == 0
+        @test calls[] == 4
+    end
+
+    # Explicit n: rejects spikes on every earlier measured call.
+    let calls = Ref(0)
+        function spike_until_last()
+            calls[] += 1
+            calls[] <= 3 ? Vector{Int}(undef, 64) : nothing
+        end
+        @test min_allocated(3, spike_until_last) == 0
+        @test calls[] == 4
+    end
+
+    # Default n = 5: one warm-up plus five measured calls, rejecting spikes on the first four.
+    let calls = Ref(0)
+        function spike_first_four_measured()
+            calls[] += 1
+            calls[] <= 5 ? Vector{Int}(undef, 64) : nothing
+        end
+        @test min_allocated(spike_first_four_measured) == 0
+        @test calls[] == 6
+    end
+
+    # Positional arguments and keywords forward cleanly to both warm-up and measured calls.
+    maybe_alloc(v; alloc::Bool = false) = alloc ? copy(v) : v
+    v = [1.0, 2.0, 3.0]
+    @test min_allocated(maybe_alloc, v; alloc = false) == 0
+    @test min_allocated(maybe_alloc, v; alloc = true) > 0
+    @test min_allocated(2, maybe_alloc, v; alloc = true) > 0
 end

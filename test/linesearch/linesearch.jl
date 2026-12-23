@@ -15,6 +15,7 @@ using SimpleSolvers: steplength, outcome, trials, armijo_tolerance, armijo_ulps,
                      backtracking_interpolation, backtracking_extrapolation, with_config,
                      problem, method, config
 
+include("../helpers/allocations.jl")
 include("../helpers/lowered_code.jl")
 
 f(x) = x^2 - 1
@@ -1856,8 +1857,7 @@ end
     function reporting_allocations(oc, v)
         st = status(oc, 0.5, 1.0e-8)
         cfg = Options(Float64; verbosity = v)
-        SimpleSolvers.report_linesearch_status(st, :Backtracking, cfg)
-        @allocated SimpleSolvers.report_linesearch_status(st, :Backtracking, cfg)
+        min_allocated(SimpleSolvers.report_linesearch_status, st, :Backtracking, cfg)
     end
     for oc in instances(LinesearchOutcome)
         @test reporting_allocations(oc, 0) == 0
@@ -1905,17 +1905,22 @@ end
           LinesearchStatus
 
     F(y, x, params) = y .= x .^ 2 .- 2
+    function reset_and_solve!(x, s, state)
+        fill!(x, 1.0)
+        solve!(x, s, state)
+    end
     function solve_allocations(ls, n = 3)
         x = ones(n)
         s = NewtonSolver(x, similar(x); F = F, linesearch = ls, verbosity = 0)
         state = SolverState(s)
-        solve!(x, s, state)
-        x .= 1.0
-        @allocated solve!(x, s, state)
+        bytes = min_allocated(reset_and_solve!, x, s, state)
+        bytes, SimpleSolvers.initial_residual(state)
     end
     for ls in (Static(), Backtracking(), Backtracking(; expand = true),
         Bisection(), Quadratic(), BierlaireQuadratic())
-        @test solve_allocations(ls) == 0 skip = !AS_A_CALLER_COMPILES_IT # #207
+        bytes, r0 = solve_allocations(ls)
+        @test isapprox(r0, sqrt(3); rtol = 8eps())
+        @test bytes == 0 skip = !AS_A_CALLER_COMPILES_IT # #207
     end
 
     # A caller that supplies no ceiling pays nothing for the one it could have: `hasproperty` on the
@@ -1924,8 +1929,7 @@ end
     # an allocation — which is what this asserts on the line search directly.
     function ceiling_allocations(m, params)
         ls = Linesearch(make_linesearch_problem(2.0), m; verbosity = 0)
-        solve_with_status(ls, 1.0, params)
-        @allocated solve_with_status(ls, 1.0, params)
+        min_allocated(solve_with_status, ls, 1.0, params)
     end
     for m in (Static(), Backtracking(), Backtracking(; expand = true),
         Bisection(), Quadratic(), BierlaireQuadratic())
@@ -1935,8 +1939,7 @@ end
 
     function wolfe_allocations()
         ls = Linesearch(make_linesearch_problem(2.0), StrongWolfe(); verbosity = 0)
-        solve_with_status(ls, 1.0)
-        @allocated solve_with_status(ls, 1.0)
+        min_allocated(solve_with_status, ls, 1.0)
     end
     @test wolfe_allocations() ≤ 64 skip = !AS_A_CALLER_COMPILES_IT # #207
 end

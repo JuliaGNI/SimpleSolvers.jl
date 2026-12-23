@@ -15,6 +15,8 @@ using SimpleSolvers: zero_like, LinearSolverMethod, LinearSolverCache, matrix, f
 using StaticArrays: SMatrix, MMatrix
 using Test
 
+include("../helpers/allocations.jl")
+
 # Regression: `LinearProblem` must accept a non-square `A` (the RHS length
 # matches the number of rows `size(A, 1)`, not the columns). Previously the inner
 # constructor asserted `length(y) == size(A, 2)`, so `LinearProblem(A)` threw for
@@ -377,9 +379,8 @@ end
     rbig = randn(50)
     sbig = LinearSolver(LapackLU(), Mbig)
     factorize!(sbig, Mbig)
-    ldiv!(zbig, sbig, rbig)
-    @test (@allocated ldiv!(zbig, sbig, rbig)) == 0
-    @test (@allocated factorize!(sbig, Mbig)) == 0
+    @test min_allocated(ldiv!, zbig, sbig, rbig) == 0
+    @test min_allocated(factorize!, sbig, Mbig) == 0
     # the exact zero is `getrf!(A, ipiv)` filling the cached pivot vector rather than handing
     # back a fresh one, so nothing selects between that and a one-argument fallback
     @test !isdefined(SimpleSolvers, :HAS_PREALLOCATED_GETRF)
@@ -494,9 +495,8 @@ end
     zbig = zeros(50)
     rbig = randn(50)
     sbig = factorize!(LinearSolver(RecursiveLU(), Mbig), Mbig)
-    ldiv!(zbig, sbig, rbig)
-    @test (@allocated ldiv!(zbig, sbig, rbig)) == 0
-    @test (@allocated factorize!(sbig, Mbig)) == 0
+    @test min_allocated(ldiv!, zbig, sbig, rbig) == 0
+    @test min_allocated(factorize!, sbig, Mbig) == 0
 end
 
 # --------------------------------------------------------------------------
@@ -577,15 +577,16 @@ end
     bs = collect(range(-1.0, 1.0; length = 24))
     ls = factorize!(LinearSolver(UmfpackLU(), S), S)
     x = zeros(24)
-    ldiv!(x, ls, bs)
     # the solve is allocation-free even though the factorization is not; see
     # `SparseFactorizationCache`
-    @test (@allocated ldiv!(x, ls, bs)) == 0
+    @test min_allocated(ldiv!, x, ls, bs) == 0
     # so is the aliased one, which copies `b` into the cache rather than a new array
     v = copy(bs)
-    ldiv!(v, ls, v)
-    copyto!(v, bs)
-    @test (@allocated ldiv!(v, ls, v)) == 0
+    function aliased_ldiv!(v, ls, bs)
+        copyto!(v, bs)
+        ldiv!(v, ls, v)
+    end
+    @test min_allocated(aliased_ldiv!, v, ls, bs) == 0
     @test v ≈ x
 
     # singularity is known at factorization time, unlike Sparspak
@@ -1257,10 +1258,8 @@ end
             z = zeros(T, n)
             for m in (PivotedQR(), SVDSolver())
                 ls = LinearSolver(m, M)
-                factorize!(ls, M)                    # warm up both
-                ldiv!(z, ls, rhs)
-                @test (@allocated factorize!(ls, M)) == 0
-                @test (@allocated ldiv!(z, ls, rhs)) == 0
+                @test min_allocated(factorize!, ls, M) == 0
+                @test min_allocated(ldiv!, z, ls, rhs) == 0
             end
         end
     end

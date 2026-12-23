@@ -22,6 +22,7 @@ using Random
 using ForwardDiff
 using LinearAlgebra: SingularException
 
+include("../helpers/allocations.jl")
 include("../helpers/lowered_code.jl")
 
 Random.seed!(1234)
@@ -1900,19 +1901,26 @@ end
     end
 
     F(y, x, params) = y .= x .^ 2 .- 2
-    function solve_allocations(S)
+    function reset_and_solve!(x, s, state)
+        fill!(x, 1.0)
+        solve!(x, s, state)
+    end
+    function solve_allocations(::Type{S}) where {S}
         x = ones(3)
         s = S(x, F, similar(x); verbosity = 0)
         state = SolverState(s)
-        solve!(x, s, state)
-        x .= 1.0
-        @allocated solve!(x, s, state)
+        bytes = min_allocated(reset_and_solve!, x, s, state)
+        bytes, initial_residual(state)
     end
     # `PicardSolver` has no linear solver at all; `DogLegSolver` defaults to `LapackLU`, whose
     # `factorize!` and `ldiv!` are both allocation-free once the solver is built. So the same
     # assertion holds for either of them.
-    @test solve_allocations(PicardSolver) == 0 skip = !AS_A_CALLER_COMPILES_IT # #207
-    @test solve_allocations(DogLegSolver) == 0 skip = !AS_A_CALLER_COMPILES_IT # #207
+    picard_bytes, picard_r0 = solve_allocations(PicardSolver)
+    @test isapprox(picard_r0, sqrt(3); rtol = 8eps())
+    @test picard_bytes == 0 skip = !AS_A_CALLER_COMPILES_IT # #207
+    dogleg_bytes, dogleg_r0 = solve_allocations(DogLegSolver)
+    @test isapprox(dogleg_r0, sqrt(3); rtol = 8eps())
+    @test dogleg_bytes == 0 skip = !AS_A_CALLER_COMPILES_IT # #207
 end
 
 @testset "$(rpad("the solver report backs off geometrically instead of going silent", 80))" begin
