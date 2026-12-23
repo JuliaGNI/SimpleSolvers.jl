@@ -4,6 +4,7 @@
 # barrier so that an occasional runtime or cross-thread spike does not fail an allocation assertion.
 
 function min_allocated(n::Int, f::F, args...; kw...) where {F}
+    n >= 1 || throw(ArgumentError("min_allocated requires n >= 1, got $n"))
     f(args...; kw...)
     bytes = typemax(Int)
     for _ in 1:n

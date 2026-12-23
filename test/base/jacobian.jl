@@ -280,6 +280,16 @@ end
     # Positive control: an allocating call reports a strictly positive byte count.
     @test min_allocated(collect, [1.0, 2.0, 3.0]) > 0
 
+    # Non-positive n is rejected before the warm-up call runs.
+    let calls = Ref(0)
+        count_calls() = (calls[] += 1; nothing)
+        @test_throws r"^ArgumentError: min_allocated requires n >= 1, got 0$" min_allocated(
+            0, count_calls)
+        @test_throws r"^ArgumentError: min_allocated requires n >= 1, got -1$" min_allocated(
+            -1, count_calls)
+        @test calls[] == 0
+    end
+
     # Warm-up call is excluded from the measured minimum and receives keywords.
     let calls = Ref(0), kw_sum = Ref(0)
         function alloc_first(; k = 0)
@@ -290,6 +300,26 @@ end
         @test min_allocated(1, alloc_first; k = 3) == 0
         @test calls[] == 2
         @test kw_sum[] == 6
+    end
+
+    # Warm-up call is excluded from the minimum even when every measured call allocates.
+    let calls = Ref(0)
+        function alloc_after_warmup()
+            calls[] += 1
+            calls[] == 1 ? nothing : Vector{Int}(undef, 64)
+        end
+        @test min_allocated(3, alloc_after_warmup) > 0
+        @test calls[] == 4
+    end
+
+    # Explicit n: rejects a spike on the first measured call.
+    let calls = Ref(0)
+        function spike_first_measured()
+            calls[] += 1
+            calls[] == 2 ? Vector{Int}(undef, 64) : nothing
+        end
+        @test min_allocated(3, spike_first_measured) == 0
+        @test calls[] == 4
     end
 
     # Explicit n: rejects a spike on the last measured call.
