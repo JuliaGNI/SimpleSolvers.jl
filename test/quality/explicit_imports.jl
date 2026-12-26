@@ -60,16 +60,11 @@ const SPARSPAK_NON_PUBLIC_IMPORTS = (
     :sparspaklu!               # Sparspak.SparseCSCInterface
 )
 
-const SPARSPAK_STALE_IMPORTS = (
-    :SparseMatrixCSC,           # SparseArrays (issue #210)
-)
-
 # `test_explicit_imports(SimpleSolvers; ...)` also walks extensions already loaded in the worker
 # process, so extension ignore tuples are merged here; each extension is checked with its own
 # scoped ignore tuples below.
 test_explicit_imports(
     SimpleSolvers;
-    no_stale_explicit_imports = (; ignore = SPARSPAK_STALE_IMPORTS),
     # `src/SimpleSolvers.jl` loads `Distances`, `ForwardDiff`, `LinearAlgebra`, `Printf`,
     # `SparseArrays` and `StaticArrays` with a bare `using`.
     no_implicit_imports = false,
@@ -79,7 +74,6 @@ test_explicit_imports(
     all_qualified_accesses_are_public = (;
         ignore = (NON_PUBLIC_QUALIFIED..., RECURSIVE_NON_PUBLIC_QUALIFIED...))
 )
-@test_broken check_no_stale_explicit_imports(SimpleSolvers) === nothing  # #210
 
 const NNP_EXT = Base.get_extension(SimpleSolvers, :SimpleSolversNeuralNetworkParametersExt)
 @test NNP_EXT isa Module
@@ -101,6 +95,5 @@ const SPARSPAK_EXT = Base.get_extension(SimpleSolvers, :SimpleSolversSparspakExt
 @test SPARSPAK_EXT isa Module
 test_explicit_imports(
     SPARSPAK_EXT;
-    no_stale_explicit_imports = (; ignore = SPARSPAK_STALE_IMPORTS),
     all_explicit_imports_are_public = (; ignore = SPARSPAK_NON_PUBLIC_IMPORTS)
 )
