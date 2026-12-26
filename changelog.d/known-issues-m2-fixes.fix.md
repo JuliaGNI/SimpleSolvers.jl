@@ -1,0 +1,1 @@
+- **Remove stale `SparseMatrixCSC` explicit import from the Sparspak extension (#210, K15) and remove unused `docs/src/assets/extra_styles.css` (K16).** Clears the `no_stale_explicit_imports` ignore and `@test_broken` mark for `SimpleSolversSparspakExt` and drops dead documentation CSS.

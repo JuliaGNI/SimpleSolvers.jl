@@ -23,7 +23,6 @@ makedocs(;
         size_threshold = 1_048_576,
         size_threshold_warn = 1_048_576,
         assets = [
-            "assets/extra_styles.css",
             asset("https://juliagni.github.io/GeometricFigures.jl/figures.css", class = :css)
         ]
     ),

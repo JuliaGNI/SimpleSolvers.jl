@@ -1,7 +1,6 @@
 module SimpleSolversSparspakExt
 
 using LinearAlgebra: LinearAlgebra, SingularException
-using SparseArrays: SparseMatrixCSC
 using Sparspak: Sparspak
 using Sparspak.SparseCSCInterface: sparspaklu, sparspaklu!
 
