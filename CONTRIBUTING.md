@@ -18,11 +18,16 @@ anything under `test/`. Any other commit passes without starting Julia. It refus
 file that also has unstaged changes, because the stages read files on disk. It runs these stages:
 
 - **Test layout** (stage 0), on a commit that touches `test/` (any file type): **blocks** when the
-  tests do not follow the shared test-layout convention (`.githooks/test-layout.jl`).
+  tests do not follow the shared test-layout convention (`.githooks/test-layout.jl`). It reads
+  files from the working tree on disk rather than the index, while the unstaged-change guard above
+  covers staged `.jl` files only, so unstaged edits to other files (such as `test/Project.toml`)
+  affect its result.
 - **Tense lint** (stage 0.5), via `.githooks/check.jl` on the staged diff: **advisory** — warns
-  when added lines in comments, docstrings, `README.md`, `KNOWN_ISSUES.md`, `docs/src/`,
-  `CLAUDE.md`, or `AGENTS.md` date their text or narrate history. The `Static checks` CI job runs
-  `.githooks/check.jl range` on pull requests and blocks on `changelog`, `tense`, and `format`.
+  when added lines in comments or docstrings of `.jl` files under `src/` or `ext/` (not `test/`,
+  `scripts/`, or `.githooks/`), or in `README.md`, `KNOWN_ISSUES.md`, `.md` files under
+  `docs/src/`, `CLAUDE.md`, or `AGENTS.md`, date their text or narrate history. The `Static checks`
+  CI job runs `.githooks/check.jl range` on pull requests and blocks on `changelog`, `tense`, and
+  `format`.
 - **JuliaFormatter** (stage 1), on staged `.jl` files, with this repository's `.JuliaFormatter.toml`:
   **blocks** a file that is not formatted or fails to parse. Requires JuliaFormatter 2.14 or newer,
   loaded from `RESEARCH_HARNESS_JULIA` (default `~/.local/share/research-harness/julia`) or Julia's
@@ -31,8 +36,9 @@ file that also has unstaged changes, because the stages read files on disk. It r
   **advisory**, because some findings are false positives.
 - **Unicode NFC** (stage 2.5), on staged `.jl` files: **blocks** a file that is not NFC-normalised
   (`s == Unicode.normalize(s, :NFC)`). Characters without a precomposed code point (`q̇`, `v̄`, `f̄`)
-  remain two code points in NFC. The script `githooks/nfc.jl` from the shared hook set normalises a
-  file (`julia --startup-file=no nfc.jl --apply <files>`).
+  remain two code points in NFC. Normalise a file with `githooks/nfc.jl` from a checkout of
+  [michakraus/ResearchHarness](https://github.com/michakraus/ResearchHarness) (not installed in
+  `.githooks/`): `julia --startup-file=no <path-to-ResearchHarness>/githooks/nfc.jl --apply <files>`.
 - **ast-grep** (stage 2.7), on staged `.jl` files, when `ast-grep` is on `PATH` and a trusted
   `sgconfig.yml` lies in a parent directory strictly above the checkout (or in
   `RESEARCH_HARNESS_AST_GREP_CONFIG` outside the checkout; configurations inside the checkout are
