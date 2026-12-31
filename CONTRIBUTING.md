@@ -39,10 +39,15 @@ file that also has unstaged changes, because the stages read files on disk. It r
   remain two code points in NFC. Normalise a file with `githooks/nfc.jl` from a checkout of
   [michakraus/ResearchHarness](https://github.com/michakraus/ResearchHarness) (not installed in
   `.githooks/`): `julia --startup-file=no <path-to-ResearchHarness>/githooks/nfc.jl --apply <files>`.
-- **ast-grep** (stage 2.7), on staged `.jl` files, when `ast-grep` is on `PATH` and a
-  `sgconfig.yml` lies in the repository root or a directory above it (60 s limit): **blocks** on
+- **ast-grep** (stage 2.7), on staged `.jl` files, when `ast-grep` is on `PATH` and a trusted
+  configuration is available (60 s limit): when `RESEARCH_HARNESS_AST_GREP_CONFIG` is set and
+  non-empty, the hook uses that file and requires it to be an absolute path; otherwise it uses the
+  nearest `sgconfig.yml` in a parent directory strictly above the checkout. In both cases the
+  resolved configuration path must lie outside the checkout. An invalid
+  `RESEARCH_HARNESS_AST_GREP_CONFIG` value (relative, missing, or resolving inside the checkout)
+  skips the stage without falling back to a parent `sgconfig.yml`. The stage **blocks** on
   `error`-severity hits on lines added by the commit, and is **advisory** on existing lines and on
-  `warning` or `hint` hits. Skipped when `ast-grep` or `sgconfig.yml` is absent.
+  `warning` or `hint` hits. Skipped when `ast-grep` or a trusted configuration is absent.
 - **Package load** (stage 3), when a `.jl` file is staged or deleted (600 s limit): **blocks** when
   `using SimpleSolvers` fails in a fresh Julia process (such as on a syntax error or broken `include`).
 
